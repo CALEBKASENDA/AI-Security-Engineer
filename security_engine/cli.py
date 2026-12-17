@@ -6,10 +6,9 @@ import json
 import os
 import re
 import subprocess
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Iterable
 
 SKIP_DIRS = {".git", "node_modules", "vendor", "dist", "build", ".next", ".venv", "venv", "__pycache__", ".idea"}
 TEXT_SUFFIXES = {".py", ".js", ".jsx", ".ts", ".tsx", ".php", ".rb", ".go", ".java", ".cs", ".html", ".vue", ".svelte", ".json", ".yml", ".yaml", ".toml", ".ini", ".conf", ".env", ".sh", ".sql"}
@@ -18,7 +17,7 @@ SECRET_PATTERNS = [
     ("GitHub token", re.compile(rb"(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{30,})")),
     ("Stripe secret key", re.compile(rb"sk_live_[A-Za-z0-9]{16,}")),
     ("Private key block", re.compile(rb"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")),
-    ("Generic credential assignment", re.compile(rb"(?i)(?:api[_-]?key|secret|password|passwd|access[_-]?token)\\s*[:=]\\s*['\"][^'\"]{8,}['\"]")),
+    ("Generic credential assignment", re.compile(rb"(?i)(?:api[_-]?key|secret|password|passwd|access[_-]?token)\s*[:=]\s*['\"][^'\"]{8,}['\"]")),
 ]
 PUBLIC_PREFIXES = ("NEXT_PUBLIC_", "VITE_", "REACT_APP_", "NUXT_PUBLIC_", "PUBLIC_")
 SECRET_WORDS = ("SECRET", "TOKEN", "PASSWORD", "PRIVATE_KEY", "API_KEY", "CLIENT_SECRET")
@@ -36,7 +35,7 @@ def run_git(target: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(target), *args], capture_output=True, check=False)
 
 def safe_text(data: bytes) -> bool:
-    return b"\\x00" not in data[:4096]
+    return b"\x00" not in data[:4096]
 
 def scan_worktree(target: Path) -> list[Finding]:
     findings: list[Finding] = []
@@ -57,7 +56,7 @@ def scan_worktree(target: Path) -> list[Finding]:
                     findings.append(Finding("Secrets in working tree", "CRITICAL", "FAIL", str(path.relative_to(target)), f"Potential {label}; value redacted.", "Verify without printing the value, then rotate at the issuing provider. Remove from current code and use server-side secret storage."))
             for line_no, raw in enumerate(data.splitlines(), 1):
                 line = raw.decode("utf-8", "replace")
-                match = re.search(r"(?i)(?:^|\\s)([A-Z][A-Z0-9_]{2,})\\s*=", line)
+                match = re.search(r"(?i)(?:^|\s)([A-Z][A-Z0-9_]{2,})\s*=", line)
                 if match:
                     var = match.group(1)
                     if var.startswith(PUBLIC_PREFIXES) and any(word in var for word in SECRET_WORDS):
@@ -77,10 +76,10 @@ def scan_git_history(target: Path) -> tuple[list[Finding], str]:
         tree = run_git(target, "ls-tree", "-r", "-z", "--full-tree", commit)
         if tree.returncode != 0:
             continue
-        for entry in tree.stdout.split(b"\\x00"):
-            if not entry or b"\\t" not in entry:
+        for entry in tree.stdout.split(b"\x00"):
+            if not entry or b"\t" not in entry:
                 continue
-            meta, raw_path = entry.split(b"\\t", 1)
+            meta, raw_path = entry.split(b"\t", 1)
             bits = meta.split()
             if len(bits) < 3 or bits[1] != b"blob":
                 continue
@@ -101,10 +100,10 @@ def scan_git_history(target: Path) -> tuple[list[Finding], str]:
 def static_heuristics(target: Path) -> list[Finding]:
     findings: list[Finding] = []
     patterns = [
-        ("Potential unsafe HTML sink", "HIGH", re.compile(r"dangerouslySetInnerHTML|\\.innerHTML\\s*=", re.I), "Review whether untrusted content can reach this sink; prefer safe rendering or context-aware sanitization."),
-        ("Potential debug enabled", "MEDIUM", re.compile(r"(?i)(DEBUG\\s*=\\s*true|APP_DEBUG\\s*=\\s*true)"), "Ensure debug is disabled in production and errors are generic to clients."),
-        ("Potential wildcard CORS", "HIGH", re.compile(r"(?i)(Access-Control-Allow-Origin\\s*[:=]\\s*['\"]?\\*|origin\\s*:\\s*['\"]\\*['\"])"), "Restrict CORS to explicit trusted origins; review credentials and private APIs."),
-        ("Potential unparameterized SQL construction", "HIGH", re.compile(r"(?i)(execute|query)\\s*\\([^\\n]*(?:\\+|%s\\s*%)"), "Inspect data flow and use prepared statements/ORM parameters; this heuristic requires manual confirmation."),
+        ("Potential unsafe HTML sink", "HIGH", re.compile(r"dangerouslySetInnerHTML|\.innerHTML\s*=", re.I), "Review whether untrusted content can reach this sink; prefer safe rendering or context-aware sanitization."),
+        ("Potential debug enabled", "MEDIUM", re.compile(r"(?i)(DEBUG\s*=\s*true|APP_DEBUG\s*=\s*true)"), "Ensure debug is disabled in production and errors are generic to clients."),
+        ("Potential wildcard CORS", "HIGH", re.compile(r"(?i)(Access-Control-Allow-Origin\s*[:=]\s*['\"]?\*|origin\s*:\s*['\"]\*['\"])"), "Restrict CORS to explicit trusted origins; review credentials and private APIs."),
+        ("Potential unparameterized SQL construction", "HIGH", re.compile(r"(?i)(execute|query)\s*\([^\n]*(?:\+|%s\s*%)"), "Inspect data flow and use prepared statements/ORM parameters; this heuristic requires manual confirmation."),
     ]
     for base, dirs, names in os.walk(target):
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
