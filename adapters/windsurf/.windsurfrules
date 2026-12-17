@@ -1,0 +1,1 @@
+Follow the repository-root AGENTS.md as the authoritative workflow. Audit first and wait for explicit approval before remediation. Never expose secret values. Never rewrite Git history, delete files, run migrations, rotate credentials, deploy, or run destructive tests without explicit approval.
