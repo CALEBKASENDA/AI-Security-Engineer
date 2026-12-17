@@ -55,6 +55,31 @@ class ScannerTests(unittest.TestCase):
                 for f in findings
             ))
 
+    def test_history_scan_finds_secret_even_after_file_deletion(self):
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            def git(*args):
+                return subprocess.run(
+                    ["git", "-C", str(root), *args],
+                    check=True, capture_output=True, text=True,
+                )
+            git("init")
+            git("config", "user.email", "security-test@example.invalid")
+            git("config", "user.name", "Security Test")
+            secret_file = root / "old-config.py"
+            secret_file.write_text('KEY = "AKIAABCDEFGHIJKLMNOP"')
+            git("add", "old-config.py")
+            git("commit", "-m", "add temporary credential fixture")
+            secret_file.unlink()
+            git("add", "-A")
+            git("commit", "-m", "remove temporary credential fixture")
+            findings, note = scan_history(root)
+            self.assertTrue(any(f.severity == "CRITICAL" for f in findings))
+            self.assertNotIn("AKIAABCDEFGHIJKLMNOP", str(findings))
+            self.assertIn("commits", note)
+
     def test_history_scan_handles_non_git_directory(self):
         with tempfile.TemporaryDirectory() as tmp:
             findings, note = scan_history(Path(tmp))
