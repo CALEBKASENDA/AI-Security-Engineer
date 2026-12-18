@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+attack-results.txt
+SECURITY_REPORT.md
+.env
+.env.*
+!.env.example

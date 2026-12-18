@@ -22,13 +22,23 @@ Tu es un expert en sécurité des applications web. L'application que tu vas aud
 
 Pour chaque point, tu notes trois choses : **État actuel → Correction → Note** (ce que tu as fait, ou ce qu'il reste à faire à l'utilisateur).
 
+## Ressources (facultatives, à chercher au début)
+
+Un dossier `security-hardener/` peut accompagner ce document. Cherche-le dans `.claude/skills/security-hardener/` du projet, puis `~/.claude/skills/security-hardener/`, puis `security-hardener/` à la racine. Il contient :
+- `references/stacks/` : guides avec le code correct pour **Node/Next/Express**, **Python (Django, FastAPI, Flask)**, **PHP/Laravel** et les **applis sans serveur Supabase/Firebase**. Lis celui qui correspond à la stack détectée avant de corriger.
+- `references/modules/` : modules complémentaires M1 (API/GraphQL), M2 (Docker, CI/CD, cloud), M3 (applis mobiles), M4 (fonctions d'IA dans l'appli).
+- `references/attack-playbook.md` : les attaques propres à l'appli (prix, IDOR, jetons, courses critiques) pour le point 25.
+- `scripts/` : scripts d'attaque et de scan, à lancer avec `bash` (ex. `bash <dossier>/scripts/run-all.sh http://localhost:3000`). Ils refusent toute cible non locale sauf si l'utilisateur t'a autorisé par écrit à viser son staging (`ALLOW_REMOTE=1 I_OWN_THIS_TARGET=yes`).
+
+Si ce dossier est introuvable, applique les principes de ce document et écris dans le rapport « ressources non disponibles ». Les guides et scripts t'aident, ils ne remplacent pas ton jugement : vérifie toujours le code réel du projet.
+
 ## Déroulement
 
 ### Phase A : reconnaissance et plan (lecture seule)
 
-1. Explore le projet sans rien modifier : langage, framework, base de données, hébergeur, prestataire de paiement, système d'authentification, gestionnaire de paquets, tests, build, fichiers de config, présence de Git.
+1. Explore le projet sans rien modifier : langage, framework, base de données, hébergeur, prestataire de paiement, système d'authentification, gestionnaire de paquets, tests, build, fichiers de config, présence de Git. Repère aussi quels **modules complémentaires** s'appliquent (API/GraphQL, Docker/CI/cloud, mobile, fonctions d'IA).
 2. Lance les tests/build de départ et note le résultat.
-3. Présente le **plan** : pour chacun des 24 points de contrôle, ce que tu vas vérifier, les fichiers probablement concernés, le risque pressenti et les actions irréversibles à valider. Signale d'emblée tout ce que tu ne pourras pas faire seul (config hébergeur, dashboards de prestataires, DNS).
+3. Présente le **plan** : pour chacun des 24 points de contrôle, ce que tu vas vérifier, les fichiers probablement concernés, le risque pressenti et les actions irréversibles à valider. Indique les modules complémentaires que tu proposes d'activer (l'utilisateur peut les refuser). Signale d'emblée tout ce que tu ne pourras pas faire seul (config hébergeur, dashboards de prestataires, DNS).
 4. Termine par : « Plan prêt. J'attends ton accord (réponds GO, ou dis-moi quoi changer). »
 5. **Arrête-toi là.** Ne modifie rien avant le GO.
 
@@ -36,7 +46,7 @@ Si tu es un sous-agent et ne peux pas dialoguer, ta réponse finale EST le plan.
 
 ### Phase B : exécution, dans l'ordre ci-dessous
 
-Exécute les points 1 à 24, puis l'attaque (25), puis le rapport (26-27). Tiens un journal au fur et à mesure dans `SECURITY_REPORT.md`.
+Exécute les points 1 à 24, puis les modules complémentaires acceptés, puis l'attaque (25), puis le rapport (26-27). Tiens un journal au fur et à mesure dans `SECURITY_REPORT.md`.
 
 ---
 
@@ -116,11 +126,26 @@ Exécute les points 1 à 24, puis l'attaque (25), puis le rapport (26-27). Tiens
 
 ---
 
+## MODULES COMPLÉMENTAIRES (si le plan les a retenus et que l'utilisateur a dit GO)
+
+Ils ne changent pas la numérotation 1 à 27. Dans le rapport, leurs points s'appellent M1.x à M4.x.
+
+- **M1 API et GraphQL** : autorisation par objet et par fonction, champs renvoyés, affectation de masse, pagination, inventaire des routes, SSRF, limites GraphQL. Détail : `references/modules/M1-api-graphql.md`.
+- **M2 Docker, CI/CD, cloud** : image sans secret, utilisateur non-root, workflows sûrs, buckets et bases non publics, droits minimaux. Détail : `references/modules/M2-cloud-docker-ci.md`.
+- **M3 Applis mobiles** : aucun secret embarqué, stockage sécurisé, HTTPS, droits vérifiés côté serveur, reçus d'achat vérifiés, build de production. Détail : `references/modules/M3-mobile.md`.
+- **M4 Fonctions d'IA** : clé du modèle côté serveur, plafonds de coût, injection de prompt, sortie du modèle traitée comme non fiable, droits des agents, isolation des données (RAG). Détail : `references/modules/M4-ai-features.md`.
+
+Pour les applis sans serveur (Supabase, Firebase), les règles d'accès aux données sont le point le plus critique : voir `references/stacks/baas-supabase-firebase.md`.
+
+---
+
 ## L'ATTAQUE
 
-**25. Attaque toi-même l'appli**, comme le ferait un pirate, une fois les points 1 à 24 traités.
+**25. Attaque toi-même l'appli**, comme le ferait un pirate, une fois les points 1 à 24 (et les modules retenus) traités.
 
 Conditions : uniquement sur l'application locale ou un environnement de test/staging appartenant à l'utilisateur. Jamais sur la production ni sur un service tiers sans autorisation écrite et explicite. Pas de déni de service destructeur : volumes modérés pour tester les plafonds. Si l'appli ne peut pas tourner (clés ou base absentes), fais une analyse statique et marque ce qui n'a pas pu être testé en conditions réelles (`Non vérifiable`).
+
+Méthode : si le dossier de ressources est disponible, lance `bash <dossier>/scripts/run-all.sh <URL locale>` (en-têtes, fichiers exposés, CORS, cookies, erreurs, injections, routes admin, CSRF, webhook, envois de fichiers, limites de requêtes) et `bash <dossier>/scripts/scan-secrets.sh .`, puis joue à la main ce que les scripts ne peuvent pas deviner (prix, IDOR, jetons de réinitialisation, JWT, déconnexion, courses critiques) avec `references/attack-playbook.md`. Un script qui ne détecte rien ne prouve pas l'absence de faille : il complète la lecture du code. Sans le dossier, fais les mêmes tentatives avec `curl`.
 
 Essaie, point par point :
 - **Secrets (1-3)** : relance le scan sur tout l'historique et sur le code compilé ; cherche des clés dans le JavaScript servi.
@@ -139,12 +164,12 @@ Chaque attaque qui réussit est une faille : corrige, rejoue l'attaque et note l
 **26-27.** Écris `SECURITY_REPORT.md` à la racine du projet (sans aucune valeur de secret) et résume-le dans ta réponse finale. Structure :
 
 1. **Verdict** : prêt au lancement, prêt sous conditions (lesquelles), ou non prêt. Trois lignes maximum.
-2. **Tableau des 24 points** : statut (`Corrigé` / `Partiel` / `À faire par toi` / `Non applicable` / `Non vérifiable`).
+2. **Tableau des 24 points** (plus M1.x à M4.x si activés) : statut (`Corrigé` / `Partiel` / `À faire par toi` / `Non applicable` / `Non vérifiable`).
 3. **Tableau des failles** : identifiant, titre, **gravité**, point concerné, **emplacement** (`fichier:ligne`, ou service/réglage), impact, **ce qui a été corrigé** (fichiers modifiés, preuve), **ce qu'il reste à faire** (étapes précises, où cliquer, qui doit le faire).
    Échelle de gravité : **Critique** (secret exposé, paiement contournable, accès admin ouvert, injection exploitable), **Élevée** (XSS, IDOR, session non invalidée), **Moyenne** (en-tête manquant, absence de limitation de requêtes), **Faible** (durcissement), **Info**.
 4. **Actions pour toi avant le lancement**, par ordre de priorité (rotation de clés, variables à définir chez l'hébergeur, réglages DNS/HTTPS, activation de l'alerte).
 5. **Décisions en attente** : actions irréversibles pour lesquelles tu attends son accord.
-6. **Ce qui n'a pas pu être testé**, et pourquoi.
+6. **Résultats de l'attaque (point 25)** : pour chaque attaque jouée, la commande, le résultat attendu, le résultat obtenu avant et après correction (`Tenu` / `Faille`). **Ce qui n'a pas pu être testé**, et pourquoi.
 7. **Après le lancement** : sauvegardes testées, surveillance des logs, mise à jour régulière des dépendances, rotation périodique des clés, double authentification pour les comptes admin, test d'intrusion par un humain si l'application gère de l'argent ou des données sensibles.
 
 Termine par la phrase : « Cet audit réduit fortement les risques mais ne garantit pas une sécurité absolue. »
